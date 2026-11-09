@@ -1,10 +1,10 @@
 """洗面台の排水口にはめ込むカバー (ゴミ受け)。
 
-排水口のくぼみ (上端 φ80 mm → 30 mm 下で φ55 mm、壁は内側へ丸く膨らむ) に沿う
+排水口のくぼみ (上端 φ56 mm → 21 mm 下で φ38.5 mm、壁は内側へ丸く膨らむ) に沿う
 カップ。側面のスリットと底の穴から水を流し、髪の毛などを受け止める。
 中央のつまみを持って取り出す。
 
-上端に外径 φ96 の縁があり、排水口のまわりの面に引っかかる。
+上端に外径 φ67.2 の縁があり、排水口のまわりの面に引っかかる。
 縁の下面は平らなので、止水用のゴムを貼って排水口との間のすき間をふさぐ。
 
 印刷向き: 小径側 (底) を下にして印刷する。縁の下面は張り出しになるので、
@@ -21,12 +21,15 @@ from pathlib import Path
 from build123d import *
 
 # パラメータ (mm)
-TOP_D = 80  # 排水口くぼみの上端の直径
-BOTTOM_D = 55  # 排水口くぼみの下端の直径
-DEPTH = 30  # くぼみの深さ (上端から下端まで)
+# 外形寸法の倍率。初版 (等倍) を印刷したら大きかったので 70% にした。
+# 肉厚・すき間・スリット幅・穴径など印刷品質に関わる寸法は倍率をかけない。
+SCALE = 0.7
+TOP_D = 80 * SCALE  # 排水口くぼみの上端の直径
+BOTTOM_D = 55 * SCALE  # 排水口くぼみの下端の直径
+DEPTH = 30 * SCALE  # くぼみの深さ (上端から下端まで)
 # くぼみの深さ半分 (上端から DEPTH/2 下) での直径。壁は円弧でこの点を通る。
-# 直線なら (TOP_D + BOTTOM_D) / 2 = 67.5。壁が内側へ丸く膨らんでいるほど小さくなる。
-MID_D = 63
+# 直線なら (TOP_D + BOTTOM_D) / 2。壁が内側へ丸く膨らんでいるほど小さくなる。
+MID_D = 63 * SCALE
 CLEARANCE = 0.5  # くぼみの内面とカバー外面のすき間 (半径方向)
 WALL = 2.0  # 側面と底の肉厚
 
@@ -38,12 +41,12 @@ SLOT_MARGIN_TOP = 4  # 上端からスリット上端までの高さ
 HOLE_D = 3.0  # 底の水抜き穴の直径
 HOLE_PITCH = 5.5  # 底の水抜き穴の間隔
 
-FLANGE_D = 96  # 縁 (フランジ) の外径。排水口のまわりの面に引っかける
+FLANGE_D = 96 * SCALE  # 縁 (フランジ) の外径。排水口のまわりの面に引っかける
 FLANGE_T = 2.0  # 縁の厚み。下面は平らで、止水用のゴムを貼る
 FLANGE_FILLET = 1.0  # 縁の上面外周の丸め
 
 KNOB_D = 8  # 中央つまみの直径
-KNOB_H = 18  # 中央つまみの高さ (底の上面から)
+KNOB_H = 18 * SCALE  # 中央つまみの高さ (底の上面から)
 
 top_r = TOP_D / 2 - CLEARANCE
 mid_r = MID_D / 2 - CLEARANCE
@@ -79,7 +82,7 @@ with BuildPart() as cover:
     for i in range(SLOT_COUNT):
         slot = Box(slot_r_out - slot_r_in, SLOT_W, slot_h, mode=Mode.PRIVATE)  # PRIVATE: その場ではパートに足さない
         slot = Rot(0, 0, 360 / SLOT_COUNT * i) * Pos((slot_r_in + slot_r_out) / 2, 0, SLOT_MARGIN_BOTTOM + slot_h / 2) * slot
-        add(slot, mode=Mode.SUBTRACT)
+        insert(slot, mode=Mode.SUBTRACT)
 
     # 底の水抜き穴: 格子状に並べ、外周とつまみに近いものは除く
     floor_r = bottom_r - WALL - HOLE_D / 2 - 1.0

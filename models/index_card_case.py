@@ -1,4 +1,7 @@
-"""5×3 インチのインデックスカードを平置きで収める、積み重ねできるケース。
+"""5×3 インチのインデックスカードを縦に立てて収める、積み重ねできるケース。
+
+カードは長辺を下にして立て、前後 (Y) 方向に並べる。カードファイルのように
+上から指でめくって探せる。
 
 カードは規格寸法 (127×76.2 mm) から計算し、裁断のばらつきを見込んですき間を
 多めにとる (index_card_holder.py は手持ちのカードの実測値)。
@@ -9,7 +12,7 @@
 ふたになるので、重ねると全体が閉じた箱になる。
 足と本体の境目は 45° の斜面にしてあり、サポートなしで印刷できる。
 
-両長辺の中央に U 字の切り欠きがあり、カードを指でつまみ出せる。
+前後の壁 (長辺) の中央に U 字の切り欠きがあり、端のカードも指でつまみ出せる。
 
 印刷向き: 底を下にしてそのまま印刷する。
 
@@ -26,7 +29,7 @@ from build123d import *
 CARD_W = 5 * 25.4  # カード長辺 5 インチ (127 mm)
 CARD_H = 3 * 25.4  # カード短辺 3 インチ (76.2 mm)
 CLEARANCE = 1.0  # カードと内壁のすき間 (片側)。裁断のばらつきを見込んで多めにとる
-STACK_DEPTH = 25  # カードを積める高さ (底板の上面から、上に重ねたケースの底面まで)。約 100 枚分
+DECK_T = 30  # カードを並べる奥行き (Y, 内寸)。1 枚 0.2〜0.25 mm として約 120〜150 枚分
 WALL = 2.8  # 側面の肉厚
 FLOOR = 1.6  # 底板の厚み (0.2 mm 積層で 8 層)
 INNER_R = 2  # 内側の縦の角の丸め。カードの角が当たらないよう CLEARANCE に収まる大きさにする
@@ -37,15 +40,16 @@ STACK_CLEARANCE = 0.25  # 足とカラーのすき間 (片側)。きつければ
 LEAD_IN = 0.5  # カラー上端の内側と足の下端の面取り (はめやすくし、象の足も逃がす)
 
 NOTCH_W = 30  # 指かけ切り欠きの幅
-NOTCH_BOTTOM = 8  # 切り欠きの底の高さ (底面から)
+NOTCH_DEPTH = 30  # 切り欠きの深さ (段の高さから下へ)
 
 inner_w = CARD_W + 2 * CLEARANCE
-inner_h = CARD_H + 2 * CLEARANCE
+inner_h = DECK_T
 outer_w = inner_w + 2 * WALL
 outer_h = inner_h + 2 * WALL
 outer_r = INNER_R + WALL
 foot_inset = COLLAR_T + STACK_CLEARANCE  # 足が外形から引っ込む量
-step_z = FLOOR + STACK_DEPTH  # 壁の内側半分の上端 (上のケースが乗る段)
+# 壁の内側半分の上端 (上のケースが乗る段)。立てたカードの上に CLEARANCE のすき間を残す
+step_z = FLOOR + CARD_H + CLEARANCE
 height = step_z + COLLAR_H  # カラーの上端まで
 
 
@@ -88,12 +92,13 @@ with BuildPart() as case:
     ]
     chamfer(collar_top_inner, length=LEAD_IN)
 
-    # 両長辺の指かけ切り欠き (U 字)
+    # 前後の壁の指かけ切り欠き (U 字)
+    notch_bottom = step_z - NOTCH_DEPTH
     with BuildSketch(Plane.XZ):
-        with Locations((0, NOTCH_BOTTOM + NOTCH_W / 2)):
+        with Locations((0, notch_bottom + NOTCH_W / 2)):
             Circle(NOTCH_W / 2)
-        with Locations((0, (NOTCH_BOTTOM + NOTCH_W / 2 + height) / 2 + 1)):
-            Rectangle(NOTCH_W, height - NOTCH_BOTTOM - NOTCH_W / 2 + 2)
+        with Locations((0, (notch_bottom + NOTCH_W / 2 + height) / 2 + 1)):
+            Rectangle(NOTCH_W, height - notch_bottom - NOTCH_W / 2 + 2)
     extrude(amount=outer_h, both=True, mode=Mode.SUBTRACT)
 
 out_dir = Path(__file__).resolve().parent.parent / "out"

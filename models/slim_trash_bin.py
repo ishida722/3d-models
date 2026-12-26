@@ -23,7 +23,7 @@ from build123d import *
 
 # パラメータ (mm)
 WIDTH = 62.4   # 60 + 1.2 × 2
-DEPTH = 150  # 100 + 1.2 × 2
+DEPTH = 150  
 HEIGHT = 72    # 70 + 2.0
 WALL = 1.2  # 側面の肉厚。0.4 mm ノズルで 3 周分
 FLOOR = 2.0  # 底の厚み

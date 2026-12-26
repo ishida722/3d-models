@@ -11,10 +11,13 @@
     作っても組み替えられる。規格の寸法はファイル先頭の「接続の規格」にまとめてある。
 
 ユニットの種類:
-  - キャタピラ: 長円形 (track)、三角形 (track_triangle)
+  - 足回り (キャタピラの位置に付く): 長円形 (track)、三角形 (track_triangle)、車輪 (wheels)
   - 砲台: 単装砲 (turret_single)、連装砲 (turret_twin)、
-          ミサイル (turret_missile + missile)、ビーム (turret_beam)
+          ミサイル (turret_missile + missile)、ビーム (turret_beam)、レールガン (turret_railgun)、
+          ロケット (turret_rocket + missile)、重ねられる単装砲 (turret_stack)
     ミサイル砲台は前面に発射筒の穴が 4 つあり、別部品のミサイルを差し込む。
+    ロケット砲台は発射筒が斜め上 (ROCKET_ANGLE) を向いていて、ミサイルと同じ部品を差し込む。
+    重ねられる単装砲は上面に本体と同じ規格のピンがあり、その上にもう 1 つ砲台を載せられる。
 
 印刷向き (出力ファイルはこの向きになっている。どれもサポート不要):
   - 本体: 底を下にする
@@ -27,8 +30,10 @@
   - out/unit_tank_body.{stl,step}       本体 ×1
   - out/unit_tank_assembly.step         組み立てた状態 (長円キャタピラ + 単装砲)
   - out/unit_tank_assembly_alt.step     組み立てた状態 (三角キャタピラ + ミサイル)
+  - out/unit_tank_assembly_alt2.step    組み立てた状態 (車輪 + 重ねられる単装砲 + レールガン)
+  - out/unit_tank_assembly_alt3.step    組み立てた状態 (長円キャタピラ + ロケット)
   - 全部の組み合わせで部品どうしがめり込まないか確認し、めり込みがあれば警告を出す
-  - OCP CAD Viewer が起動していれば、2 つの組み立て例を並べてプレビュー表示
+  - OCP CAD Viewer が起動していれば、組み立て例を並べてプレビュー表示
 """
 
 import math
@@ -77,6 +82,13 @@ TRI_L = 92  # 底辺の長さ (角を丸めるので、実際の長さはこれ�
 TRI_H = 40  # 高さ (同上)
 TRI_R = 7  # 角の丸め。角の転輪はこの円弧の中心に彫る
 
+# --- 車輪 ---
+WHEEL_UNIT_D = 22  # タイヤの直径 (キャタピラの高さと同じにして、ピンの高さをそろえる)
+WHEEL_UNIT_PITCH = 24  # タイヤの間隔 (3 個並べる)
+WHEEL_UNIT_BAR_H = 10  # タイヤをつなぐ梁の高さ
+TIRE_NOTCHES = 16  # タイヤ 1 個あたりの溝の数
+HUB_D = 10  # 外側の面に彫るハブの直径
+
 # --- 砲台 (共通) ---
 TURRET_D = 28  # 砲台の直径
 TURRET_H = 12  # 砲台の高さ
@@ -111,6 +123,27 @@ COIL_L = 3  # コイルの長さ (X)
 COIL_EXTRA = 1.5  # コイルがレールからはみ出す量 (横と上)
 EMITTER_L = 4  # 先端の発射口の長さ
 DOME_R = 8  # 砲台の上のドームの半径
+
+# --- レールガン砲台 ---
+RG_RAIL_W = 3  # レール 1 本の幅
+RG_RAIL_GAP = 3  # 2 本のレールのすき間
+RG_RAIL_H = 6  # レールの高さ
+RG_RAIL_L = 46  # レールが砲台の縁から前へ出る長さ
+RG_TIP = 3  # レール先端の上側を斜めに落とす大きさ
+RG_TIE_PITCH = 12  # レールをつなぐ下側の横木の間隔
+RG_TIE_L = 2  # 横木の長さ (X)
+RG_TIE_H = 2  # 横木の高さ
+RG_CAP_L = 12  # 砲台の上の蓄電池 (箱) の長さ
+RG_CAP_W = 16  # 幅
+RG_CAP_H = 8  # 高さ (土台の面取りの下端から)
+RG_CAP_X = -4  # 前後位置 (砲台の中心から)
+
+# --- ロケット砲台 (発射筒が斜め上を向く) ---
+ROCKET_ANGLE = 30  # 発射筒の仰角 (水平から)
+ROCKET_W = 22  # 発射台の幅 (Y)
+ROCKET_FRONT_X = 10  # 発射台の前面の下端の位置 (砲台の中心から)
+ROCKET_BACK_X = -9  # 発射台の背面の位置
+ROCKET_FACE_H = 18  # 前面 (発射筒が並ぶ斜めの面) の長さ
 
 body_top = BODY_GROUND + BODY_H
 turret_z = body_top + TURRET_RING_H  # 組み立てたときの砲台の底の高さ
@@ -178,6 +211,24 @@ def triangle_profile():
     return profile, wheels
 
 
+def wheels_profile():
+    """車輪: タイヤ 3 個を梁でつなぐ。タイヤの周りに溝を刻み、外側の面にハブを彫る。"""
+    r = WHEEL_UNIT_D / 2
+    xs = [-WHEEL_UNIT_PITCH, 0, WHEEL_UNIT_PITCH]
+    profile = Pos(0, r) * Rectangle(2 * WHEEL_UNIT_PITCH, WHEEL_UNIT_BAR_H)
+    profile += [Pos(x, r) * Circle(r) for x in xs]
+    cutters = []
+    for x in xs:
+        for i in range(TIRE_NOTCHES):
+            a = 360 * i / TIRE_NOTCHES
+            px, pz = x + r * math.cos(math.radians(a)), r + r * math.sin(math.radians(a))
+            # 梁に重なる位置 (となりのタイヤとの間) には刻まない
+            if abs(px) < WHEEL_UNIT_PITCH and abs(pz - r) < WHEEL_UNIT_BAR_H / 2 + 1:
+                continue
+            cutters.append(Pos(px, pz) * Rot(0, 0, a) * Rectangle(2 * TREAD_D, TREAD_W))
+    return profile - cutters, [(x, r) for x in xs]
+
+
 def make_track(profile_fn):
     """左側のキャタピラ (内側の面が y = 0、ピンは -Y 向き)。右側は Z 軸まわりに 180° 回して使う。"""
     profile, wheels = profile_fn()
@@ -187,7 +238,7 @@ def make_track(profile_fn):
         # 外側の面 (y = TRACK_W) に転輪を彫る
         with BuildSketch(Plane.XZ.offset(-TRACK_W)):
             with Locations(*wheels):
-                Circle(WHEEL_D / 2)
+                Circle((HUB_D if profile_fn is wheels_profile else WHEEL_D) / 2)
         extrude(amount=WHEEL_DEPTH, mode=Mode.SUBTRACT)
         # 内側の面 (y = 0) のピン
         with Locations(*[Location((x, 0, TRACK_PEG_Z), (90, 0, 0)) for x in (-TRACK_PEG_SPACING / 2, TRACK_PEG_SPACING / 2)]):
@@ -218,10 +269,15 @@ def turret_socket():
     )
 
 
-def make_turret_cannon(barrels):
-    """単装砲・連装砲。barrels は砲身の Y 位置のリスト。"""
+def make_turret_cannon(barrels, top_peg=False):
+    """単装砲・連装砲。barrels は砲身の Y 位置のリスト。
+    top_peg を True にすると、上面に本体と同じ規格のピンを立てて砲台を重ねられるようにする。"""
     with BuildPart() as turret:
         turret_base()
+        if top_peg:
+            with Locations((0, 0, TURRET_H)):
+                Cylinder(TURRET_PEG_D / 2, TURRET_PEG_H, align=(Align.CENTER, Align.CENTER, Align.MIN))
+            chamfer(turret.edges().filter_by(GeomType.CIRCLE).group_by(Axis.Z)[-1], length=PEG_CHAMFER)
         # 砲身: 八角柱を、平らな面が底面にそろう高さで前へ伸ばす
         with BuildSketch(Plane.YZ):
             with Locations(*[(y, BARREL_AF / 2) for y in barrels]):
@@ -303,12 +359,80 @@ def make_turret_beam():
     return turret.part
 
 
+def make_turret_railgun():
+    """レールガン砲台: 長い 2 本のレールを下側の横木でつなぎ、砲台の後ろに蓄電池の箱を載せる。"""
+    rail_y = (RG_RAIL_GAP + RG_RAIL_W) / 2
+    rail_end = TURRET_D / 2 + RG_RAIL_L
+    # レールの横から見た形: 先端の上側を斜めに落とす
+    rail_profile = Polygon(
+        (0, 0), (rail_end, 0), (rail_end, RG_RAIL_H - RG_TIP), (rail_end - RG_TIP, RG_RAIL_H), (0, RG_RAIL_H),
+        align=None,
+    )
+    with BuildPart() as turret:
+        turret_base()
+        for y in (-rail_y, rail_y):
+            extrude(Plane.XZ.offset(-y) * rail_profile, amount=RG_RAIL_W / 2, both=True)
+        # 横木: 砲台の外に出た部分に一定間隔で入れる。底面にそろえるのでベッドの上で印刷される
+        x = TURRET_D / 2 + RG_TIE_PITCH / 2
+        while x < rail_end - RG_TIP - RG_TIE_L:
+            with Locations((x, 0, 0)):
+                Box(RG_TIE_L, RG_RAIL_GAP + 2 * RG_RAIL_W, RG_TIE_H, align=(Align.CENTER, Align.CENTER, Align.MIN))
+            x += RG_TIE_PITCH
+        # 蓄電池の箱 (面取りの下端から立ち上げる)
+        with Locations((RG_CAP_X, 0, TURRET_H - TURRET_CHAMFER)):
+            Box(RG_CAP_L, RG_CAP_W, RG_CAP_H, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        turret_socket()
+    return turret.part
+
+
+def rocket_geometry():
+    """ロケット発射台の横から見た形 (x, z) と、発射筒の中心・向き。z は砲台の底から。"""
+    a = math.radians(ROCKET_ANGLE)
+    d = Vector(math.cos(a), 0, math.sin(a))  # 発射の向き
+    u = Vector(-math.sin(a), 0, math.cos(a))  # 前面に沿って上へ向かう向き
+    z0 = TURRET_H - TURRET_CHAMFER
+    front_bottom = Vector(ROCKET_FRONT_X, 0, z0)
+    front_top = front_bottom + u * ROCKET_FACE_H
+    # 上面は発射の向きと平行に、背面の位置まで下げる
+    top_len = (front_top.X - ROCKET_BACK_X) / d.X
+    back_top = front_top - d * top_len
+    if back_top.Z < z0 + 2:
+        raise ValueError("ロケット発射台の背面が低すぎる。ROCKET_FACE_H を大きくするか ROCKET_ANGLE を小さくする")
+    profile = [(ROCKET_BACK_X, z0), (front_bottom.X, z0), (front_top.X, front_top.Z), (back_top.X, back_top.Z)]
+    face_center = front_bottom + u * (ROCKET_FACE_H / 2)
+    holes = [
+        face_center + u * (sz * MISSILE_PITCH_Z / 2) + Vector(0, sy * MISSILE_PITCH_Y / 2, 0)
+        for sy in (-1, 1) for sz in (-1, 1)
+    ]
+    return profile, holes, d
+
+
+def make_turret_rocket():
+    """ロケット砲台: 前面が斜め上を向いた発射台に、前面に垂直な発射筒の穴を開ける。
+    前面と上面はどちらも上向きの斜面なので、サポートなしで印刷できる。"""
+    profile, holes, _ = rocket_geometry()
+    side = Polygon(*profile, align=None)  # BuildPart の外で作る (中では Polygon を使えない)
+    with BuildPart() as turret:
+        turret_base()
+        extrude(Plane.XZ * side, amount=ROCKET_W / 2, both=True)
+        # 穴: 円柱の軸 (+Z) を Y 軸まわりに (90 - 仰角) 回すと発射の向きになる。align MAX で前面から奥へ掘る
+        for p in holes:
+            with Locations(Location(p, (0, 90 - ROCKET_ANGLE, 0))):
+                Cylinder(
+                    MISSILE_D / 2 + FIT, MISSILE_HOLE_DEPTH,
+                    align=(Align.CENTER, Align.CENTER, Align.MAX), mode=Mode.SUBTRACT,
+                )
+        turret_socket()
+    return turret.part
+
+
 # ---------------------------------------------------------------- 組み立てと出力
 
 body = make_body()
 tracks = {
     "track": make_track(round_profile),
     "track_triangle": make_track(triangle_profile),
+    "wheels": make_track(wheels_profile),
 }
 twin_offset = (BARREL_AF + TWIN_GAP) / 2
 turrets = {
@@ -316,6 +440,9 @@ turrets = {
     "turret_twin": make_turret_cannon([-twin_offset, twin_offset]),
     "turret_missile": make_turret_missile(),
     "turret_beam": make_turret_beam(),
+    "turret_railgun": make_turret_railgun(),
+    "turret_rocket": make_turret_rocket(),
+    "turret_stack": make_turret_cannon([0], top_peg=True),
 }
 missile = make_missile()
 
@@ -324,8 +451,9 @@ def place_tracks(track):
     return Pos(0, BODY_W / 2, 0) * track, Pos(0, -BODY_W / 2, 0) * Rot(0, 0, 180) * track
 
 
-def place_turret(turret):
-    return Pos(TURRET_X, 0, turret_z) * turret
+def place_turret(turret, level=0):
+    """level 段目に載せた砲台 (0 = 本体の上、1 = 重ねられる単装砲の上)。"""
+    return Pos(TURRET_X, 0, turret_z + level * TURRET_H) * turret
 
 
 def placed_missiles():
@@ -335,6 +463,16 @@ def placed_missiles():
     return [
         Pos(front_x - insert, y, turret_z + z) * Rot(0, 90, 0) * missile  # 先端 (+Z) を前 (+X) に向ける
         for y, z in missile_positions()
+    ]
+
+
+def placed_rockets():
+    """ロケット砲台に差し込んだロケット (ミサイルと同じ部品、組み立てた状態の座標)。"""
+    _, holes, d = rocket_geometry()
+    insert = MISSILE_HOLE_DEPTH - 1
+    return [
+        Pos(TURRET_X, 0, turret_z) * Pos(p - d * insert) * Rot(0, 90 - ROCKET_ANGLE, 0) * missile
+        for p in holes
     ]
 
 
@@ -366,12 +504,32 @@ for i in range(len(ms)):
         if (v := overlap(ms[i], ms[j])) > 1e-3:
             print(f"警告: ミサイルどうしが {v:.2f} mm³ めり込んでいる")
             problems += 1
+rocket_turret = place_turret(turrets["turret_rocket"])
+rs = placed_rockets()
+for i, r in enumerate(rs):
+    if (v := overlap(rocket_turret, r)) > 1e-3:
+        print(f"警告: ロケットと発射台が {v:.2f} mm³ めり込んでいる")
+        problems += 1
+    for r2 in rs[i + 1:]:
+        if (v := overlap(r, r2)) > 1e-3:
+            print(f"警告: ロケットどうしが {v:.2f} mm³ めり込んでいる")
+            problems += 1
+# 重ねられる単装砲の上に、各砲台を載せたとき
+stack_lower = place_turret(turrets["turret_stack"])
+for name, turret in turrets.items():
+    if (v := overlap(stack_lower, place_turret(turret, level=1))) > 1e-3:
+        print(f"警告: 重ねた砲台 turret_stack と {name} が {v:.2f} mm³ めり込んでいる")
+        problems += 1
 print("めり込みなし" if problems == 0 else f"めり込み {problems} 件")
 
 assembly = Compound([body, *place_tracks(tracks["track"]), place_turret(turrets["turret_single"])])
 assembly_alt = Compound(
     [body, *place_tracks(tracks["track_triangle"]), missile_turret, *placed_missiles()]
 )
+assembly_alt2 = Compound(
+    [body, *place_tracks(tracks["wheels"]), stack_lower, place_turret(turrets["turret_railgun"], level=1)]
+)
+assembly_alt3 = Compound([body, *place_tracks(tracks["track"]), rocket_turret, *placed_rockets()])
 
 # 印刷向きに置き直して出力する
 # キャタピラ: 外側の面を下、ピンを上に。X 軸まわりに -90° 回すと -Y 向きのピンが +Z 向きになる
@@ -386,12 +544,17 @@ for name, part in print_parts.items():
     export_step(part, out_dir / f"unit_tank_{name}.step")
 export_step(assembly, out_dir / "unit_tank_assembly.step")
 export_step(assembly_alt, out_dir / "unit_tank_assembly_alt.step")
+export_step(assembly_alt2, out_dir / "unit_tank_assembly_alt2.step")
+export_step(assembly_alt3, out_dir / "unit_tank_assembly_alt3.step")
 print(f"exported to {out_dir}")
 
 from ocp_vscode import get_port, show
 
 # ビューアが起動していなければ表示はスキップ (未起動時の show はエラーを大量に出力する)
 if get_port() is not None:
-    show(assembly, Pos(0, 90, 0) * assembly_alt, names=["round + single", "triangle + missile"])
+    show(
+        assembly, Pos(0, 90, 0) * assembly_alt, Pos(0, 180, 0) * assembly_alt2, Pos(0, 270, 0) * assembly_alt3,
+        names=["round + single", "triangle + missile", "wheels + stack + railgun", "round + rocket"],
+    )
 else:
     print("OCP CAD Viewer が起動していないためプレビューをスキップ")
